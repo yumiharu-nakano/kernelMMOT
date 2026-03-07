@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "kernelMMOT"
+authors:
+  - family-names: Nakano
+    given-names: Yumiharu
+  - family-names: Saito
+    given-names: Takafumi
+repository-code: "https://github.com/yumiharu-nakano/kernelMMOT"
+license: MIT
+preferred-citation:
+  type: article
+  title: "A deep learning approach to multi-marginal optimal transport via Hilbert space embeddings of probability measures"
+  authors:
+    - family-names: Nakano
+      given-names: Yumiharu
+    - family-names: Saito
+      given-names: Takafumi
+  journal: "arXiv preprint arXiv:2507.09206"
+  year: 2025
+  url: "https://arxiv.org/abs/2507.09206"
