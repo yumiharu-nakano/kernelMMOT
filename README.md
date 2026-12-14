@@ -1,6 +1,6 @@
 # kernelMMOT
 
-A PyTorch implementation of the deep learning method for multi-marginal optimal transport proposed in the paper:
+A simplified PyTorch demo of kernel-based multi-marginal optimal transport, based on the method in:
 
 > **A deep learning approach to multi-marginal optimal transport via Hilbert space embeddings of probability measures**
 > Yumiharu Nakano and Takafumi Saito
@@ -8,12 +8,20 @@ A PyTorch implementation of the deep learning method for multi-marginal optimal 
 
 ## Overview
 
-This code learns two-stage distribution transport
+The demo uses three two-dimensional Gaussian marginals with means
+`(0, 0)`, `(3, 3)`, and `(10, 10)` and identity covariance. Two neural
+networks take the same source sample `x` and predict the middle and final
+samples, `y_pred = net1(x)` and `z_pred = net2(x)`.
 
-$$\text{start} \sim \mathcal{N}(0, 1) \;\longrightarrow\; \text{middle} \sim \mathcal{N}(3, 1) \;\longrightarrow\; \text{target} \sim \mathcal{N}(10, 1)$$
+The loss combines Gaussian-kernel **Maximum Mean Discrepancy (MMD)** penalties
+for the two predicted marginals with the adjacent-leg transport cost
+`mean((y_pred - x)**2) + mean((z_pred - y_pred)**2)`. The reference samples
+are used only in the MMD penalties; no sample pairing is assumed.
+The cost is weighted by `REG_WEIGHT` (default `3e-6` for this demo).
 
-using two neural networks (`net1`, `net2`).
-The marginal constraints are enforced via a penalty based on the **Maximum Mean Discrepancy (MMD)** with a Gaussian kernel, following the Hilbert space embedding framework developed in the related works listed below.
+This standalone example is not intended to reproduce the paper's figures or
+tables. In an earlier version of this demo, the transport term depended only
+on reference data and did not contribute gradients to either network.
 
 ## Requirements
 
@@ -31,7 +39,7 @@ pip install -r requirements.txt
 ## Usage
 
 ```bash
-python mmot_gauss.py
+python KernelMMOT_gauss.py
 ```
 
 Training progress (loss, mean, std of predicted samples) is printed every 100 epochs.

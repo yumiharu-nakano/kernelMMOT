@@ -1,12 +1,10 @@
 """
-Multi-Marginal Optimal Transport (MMOT) with Gaussian Kernel (MMD Loss)
-========================================================================
-Learns two-stage distribution transport
-    start ~ N(0, 1)  -->  middle ~ N(3, 1)  -->  target ~ N(10, 1)
-using two neural networks (net1, net2).
+Simplified Gaussian demo for kernel-based multi-marginal optimal transport.
 
-Loss function: MMD^2 (Maximum Mean Discrepancy with Gaussian kernel)
-             + continuity regularization (distance penalty between adjacent distributions)
+Two maps (net1, net2) take the same 2D source sample and produce the
+middle and target samples. The loss combines Gaussian-kernel MMD^2
+marginal penalties with squared transport costs along the two adjacent legs.
+This demo does not reproduce the numerical experiments reported in the paper.
 """
 
 import time
@@ -26,7 +24,7 @@ TEST_SIZE   = 500       # number of test samples
 BATCH_SIZE  = 500       # mini-batch size
 LR          = 1e-4      # learning rate
 NUM_EPOCHS  = 3000      # number of training epochs
-REG_WEIGHT  = 1e-4      # weight for the continuity regularization term
+REG_WEIGHT  = 3e-6      # weight for the adjacent-leg transport cost
 MMD_WEIGHT  = 1e-2      # weight for the MMD loss term
 
 # ── Device configuration ───────────────────────────────────────────────────────
@@ -110,11 +108,8 @@ class MMDLoss(nn.Module):
 def make_datasets(n: int, test_size: int, seed: int = 42):
     """
     Generate samples from three Gaussian distributions and split into train/test sets.
-    The distributions are ordered start -> middle -> target with increasing means.
-
-    Fix: the original code called train_test_split twice independently, causing
-    start and middle to have mismatched indices. Here a single shared index split
-    is used to keep all three arrays aligned.
+    The arrays are sampled independently; shared split indices do not imply
+    any correspondence between samples from different marginals.
     """
     rng = np.random.default_rng(seed)
     start  = rng.normal(0,  1, (n, S_SIZE)).astype(np.float32)
@@ -155,24 +150,24 @@ def train(net1: MLP, net2: MLP, datasets: dict) -> dict:
     """
     Train the two transport networks.
         net1: learns the transport  start -> middle
-        net2: learns the transport  start -> target  (two-stage)
+        net2: learns the transport  start -> target
 
     Improvements over the original code:
       - zero_grad() is called before backward() (conventional order)
       - DataLoaders are created once outside the loop
-      - Three loaders are synchronized with zip() for consistent batch pairing
+      - Each step uses one source batch and two independent reference batches
       - Loss and statistics are logged per epoch
     """
     criterion = MMDLoss()
 
     loader_start  = torch.utils.data.DataLoader(
-        datasets["start_train"],  batch_size=BATCH_SIZE, shuffle=True,  num_workers=2
+        datasets["start_train"],  batch_size=BATCH_SIZE, shuffle=True
     )
     loader_middle = torch.utils.data.DataLoader(
-        datasets["middle_train"], batch_size=BATCH_SIZE, shuffle=True,  num_workers=2
+        datasets["middle_train"], batch_size=BATCH_SIZE, shuffle=True
     )
     loader_target = torch.utils.data.DataLoader(
-        datasets["target_train"], batch_size=BATCH_SIZE, shuffle=True,  num_workers=2
+        datasets["target_train"], batch_size=BATCH_SIZE, shuffle=True
     )
 
     optimizer1 = optim.Adam(net1.parameters(), lr=LR)
@@ -184,7 +179,7 @@ def train(net1: MLP, net2: MLP, datasets: dict) -> dict:
         epoch_loss = 0.0
         n_batches  = 0
 
-        # Synchronize the three loaders to fetch matched batches
+        # The reference batches provide marginal samples, not paired observations.
         for x, y_ref, z_ref in zip(loader_start, loader_middle, loader_target):
             x     = x.to(device)
             y_ref = y_ref.to(device)
@@ -195,10 +190,10 @@ def train(net1: MLP, net2: MLP, datasets: dict) -> dict:
             z_pred = net2(x)   # predicted target samples
 
             # ── Loss computation ─────────────────────
-            # Continuity regularization: penalize large jumps between adjacent distributions
+            # Transport cost on the learned coupling (x, y_pred, z_pred).
             reg = REG_WEIGHT * (
-                torch.mean((y_ref - x) ** 2)
-                + torch.mean((z_ref - y_ref) ** 2)
+                torch.mean((y_pred - x) ** 2)
+                + torch.mean((z_pred - y_pred) ** 2)
             )
             # MMD loss: match generated samples to reference distributions
             mmd = MMD_WEIGHT * (
@@ -248,6 +243,9 @@ if __name__ == "__main__":
 
     # Generate datasets
     datasets = make_datasets(N_SAMPLES, TEST_SIZE)
+
+    # Fix the seed for model initialization and batch shuffling.
+    torch.manual_seed(42)
 
     # Instantiate models and move to device
     net1 = MLP().to(device)
